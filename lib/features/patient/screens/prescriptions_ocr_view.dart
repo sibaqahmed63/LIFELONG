@@ -311,6 +311,18 @@ class _PrescriptionCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          const Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              StatusPill(
+                label: 'OCR Verified',
+                icon: Icons.verified_outlined,
+                variant: PillVariant.success,
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
 
           // Clinical Notes
@@ -502,6 +514,44 @@ class _SyncedMedicationScheduleCard extends StatelessWidget {
   }
 }
 
+class _EditableMedEntry {
+  final String id;
+  final TextEditingController nameController;
+  final TextEditingController dosageController;
+  final TextEditingController instructionController;
+  final TextEditingController durationController;
+  String scheduledTime;
+  bool isSelected=true;
+  bool triggersPostDoseCheck;
+  bool isEditing;
+
+  _EditableMedEntry({
+    required this.id,
+    required String name,
+    required String dosage,
+    required String instruction,
+    required String duration,
+    required this.scheduledTime,
+    this.triggersPostDoseCheck = false,
+    this.isEditing = false,
+  })  : nameController = TextEditingController(text: name),
+        dosageController = TextEditingController(text: dosage),
+        instructionController = TextEditingController(text: instruction),
+        durationController = TextEditingController(text: duration);
+
+  String get name => nameController.text.trim();
+  String get dosage => dosageController.text.trim();
+  String get instruction => instructionController.text.trim();
+  String get duration => durationController.text.trim();
+
+  void dispose() {
+    nameController.dispose();
+    dosageController.dispose();
+    instructionController.dispose();
+    durationController.dispose();
+  }
+}
+
 Future<void> _showScanPrescriptionSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -522,46 +572,123 @@ class _ScanPrescriptionSheet extends ConsumerStatefulWidget {
 class _ScanPrescriptionSheetState
     extends ConsumerState<_ScanPrescriptionSheet> {
   final _titleController =
-  TextEditingController(text: 'Respiratory Recovery Protocol');
-  final _doctorController = TextEditingController(text: 'Dr. Priya Nair');
+  TextEditingController(text: 'Cardiology Follow-Up Rx');
+  final _doctorController = TextEditingController(text: 'Dr. Sarah Jenkins');
   final _clinicController =
-  TextEditingController(text: 'BreatheWell Respiratory Institute');
-  final _medNameController = TextEditingController(text: 'Montelukast');
-  final _dosageController = TextEditingController(text: '10 mg');
-  final _instructionController =
-  TextEditingController(text: '1 tablet before bedtime');
-  String _scheduledTime = '09:00 PM';
+  TextEditingController(text: 'Cedars Heart Center');
   String _fileType = 'Image';
-  bool _enablePostDoseCheck = true;
+  late final List<_EditableMedEntry> _entries;
 
   static const _timeSlots = [
     '08:00 AM',
     '01:00 PM',
     '06:00 PM',
+    '08:00 PM',
     '09:00 PM',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _entries = [
+      _EditableMedEntry(
+        id: 'med_1',
+        name: 'Metoprolol Tartrate',
+        dosage: '25 mg',
+        instruction: '1 tab OD after food',
+        duration: '30 days',
+        scheduledTime: '08:00 AM',
+        triggersPostDoseCheck: true,
+      ),
+      _EditableMedEntry(
+        id: 'med_2',
+        name: 'Omega-3 Fish Oil',
+        dosage: '500 mg',
+        instruction: '1 softgel after lunch',
+        duration: '60 days',
+        scheduledTime: '01:00 PM',
+      ),
+      _EditableMedEntry(
+        id: 'med_3',
+        name: 'Vitamin D3',
+        dosage: '1000 IU',
+        instruction: '1 capsule with breakfast',
+        duration: '90 days',
+        scheduledTime: '08:00 AM',
+      ),
+    ];
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _doctorController.dispose();
     _clinicController.dispose();
-    _medNameController.dispose();
-    _dosageController.dispose();
-    _instructionController.dispose();
+    for (final entry in _entries) {
+      entry.dispose();
+    }
     super.dispose();
   }
 
-  void _saveExtractedPrescription() {
+  bool get _hasHeartRateLoweringMed {
+    const betaBlockers = [
+      'metoprolol',
+      'atenolol',
+      'propranolol',
+      'bisoprolol',
+      'carvedilol',
+    ];
+    return _entries.any((entry) {
+      if (!entry.isSelected) return false;
+      final lower = entry.name.toLowerCase();
+      return betaBlockers.any(lower.contains);
+    });
+  }
+
+  void _addMedicationEntry() {
+    setState(() {
+      _entries.add(
+        _EditableMedEntry(
+          id: 'med_${DateTime.now().millisecondsSinceEpoch}',
+          name: '',
+          dosage: '',
+          instruction: '1 tablet as directed',
+          duration: '14 days',
+          scheduledTime: '08:00 PM',
+          isEditing: true,
+        ),
+      );
+    });
+  }
+
+  void _removeMedicationEntry(_EditableMedEntry target) {
+    setState(() {
+      _entries.remove(target);
+    });
+    target.dispose();
+  }
+
+  void _autoScheduleReminders() {
     final title = _titleController.text.trim();
     final doctor = _doctorController.text.trim();
-    final medName = _medNameController.text.trim();
-    final dosage = _dosageController.text.trim();
+    final selectedEntries =
+    _entries.where((e) => e.isSelected && e.name.isNotEmpty).toList();
 
-    if (title.isEmpty || medName.isEmpty) {
+    if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter prescription title and medication name.'),
+          content: Text('Please enter a prescription title before saving.'),
+        ),
+      );
+      return;
+    }
+
+    if (selectedEntries.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Select at least one medication with a name to auto-schedule.',
+          ),
         ),
       );
       return;
@@ -572,6 +699,10 @@ class _ScanPrescriptionSheetState
     final vitals = dashboard.activeVitals;
     final nowMillis = DateTime.now().millisecondsSinceEpoch;
     final issueDate = DateFormat('MMM d, y').format(DateTime.now());
+
+    final alertText = _hasHeartRateLoweringMed
+        ? 'Metoprolol/beta-blocker lowers heart rate. Current resting HR is ${vitals.heartRateBpm} bpm (${vitals.hrStatus}). Hold dose if resting HR drops below 55 bpm.'
+        : 'OCR allergy cross-check passed (${profile.allergies}). All selected doses aligned with resting SpO₂ (${vitals.spo2Percent}%).';
 
     final newDoc = PrescriptionDoc(
       id: 'rx_$nowMillis',
@@ -584,33 +715,41 @@ class _ScanPrescriptionSheetState
       issueDate: issueDate,
       fileType: _fileType,
       notes:
-      'AI OCR verified against ${profile.name}\'s allergy profile (${profile.allergies}) and baseline SpO₂ (${vitals.spo2Percent}%).',
-      parsedMedications: [
-        '$medName ${dosage.isEmpty ? '' : dosage} ($_scheduledTime)'.trim(),
-      ],
-      vitalCrossCheckAlert: _enablePostDoseCheck
-          ? 'Allergy check passed (${profile.allergies}). Post-dose ESP32 check scheduled 60 mins after $_scheduledTime.'
-          : null,
+      'OCR verified ${selectedEntries.length} ${selectedEntries.length == 1 ? 'medication' : 'medications'} against ${profile.name}\'s allergy profile (${profile.allergies}) and baseline vitals.',
+      parsedMedications: selectedEntries.map((entry) {
+        final dosePart = entry.dosage.isEmpty ? '' : ' ${entry.dosage}';
+        final durationPart =
+        entry.duration.isEmpty ? '' : ' • ${entry.duration}';
+        return '${entry.name}$dosePart (${entry.scheduledTime}$durationPart)';
+      }).toList(),
+      vitalCrossCheckAlert: alertText,
     );
 
-    final newReminder = MedicineReminder(
-      id: 'rem_$nowMillis',
-      profileId: profile.id,
-      medicineName: medName,
-      dosage: dosage.isEmpty ? '1 dose' : dosage,
-      instruction: _instructionController.text.trim().isEmpty
-          ? 'Take as prescribed'
-          : _instructionController.text.trim(),
-      scheduledTime: _scheduledTime,
-      isTaken: false,
-      triggersPostDoseCheck: _enablePostDoseCheck,
-      postDoseCheckNote:
-      _enablePostDoseCheck ? 'Post-Dose IoT Check in 60 min' : null,
-    );
+    final extractedReminders = <MedicineReminder>[];
+    for (int i = 0; i < selectedEntries.length; i++) {
+      final entry = selectedEntries[i];
+      extractedReminders.add(
+        MedicineReminder(
+          id: 'rem_${nowMillis}_$i',
+          profileId: profile.id,
+          medicineName: entry.name,
+          dosage: entry.dosage.isEmpty ? '1 dose' : entry.dosage,
+          instruction: entry.instruction.isEmpty
+              ? 'Take as prescribed'
+              : entry.instruction,
+          scheduledTime: entry.scheduledTime,
+          isTaken: false,
+          triggersPostDoseCheck: entry.triggersPostDoseCheck,
+          postDoseCheckNote: entry.triggersPostDoseCheck
+              ? 'Post-Dose IoT Check in 60 min'
+              : null,
+        ),
+      );
+    }
 
     ref
         .read(patientDashboardProvider.notifier)
-        .addPrescription(newDoc, [newReminder]);
+        .addPrescription(newDoc, extractedReminders);
 
     Navigator.of(context).pop();
 
@@ -618,7 +757,7 @@ class _ScanPrescriptionSheetState
       SnackBar(
         backgroundColor: AppColors.primaryTeal,
         content: Text(
-          'Saved "$title" and synced $medName ($_scheduledTime) for ${profile.name}.',
+          'Saved "$title" and auto-scheduled ${extractedReminders.length} ${extractedReminders.length == 1 ? 'reminder' : 'reminders'} for ${profile.name}.',
         ),
       ),
     );
@@ -628,12 +767,20 @@ class _ScanPrescriptionSheetState
   Widget build(BuildContext context) {
     final dashboard = ref.watch(patientDashboardProvider);
     final profile = dashboard.activeProfile;
+    final vitals = dashboard.activeVitals;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.90;
+    final selectedCount =
+        _entries.where((e) => e.isSelected && e.name.isNotEmpty).length;
+    final showHrWarning = _hasHeartRateLoweringMed;
 
     return Align(
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 540),
+        constraints: BoxConstraints(
+          maxWidth: 580,
+          maxHeight: maxSheetHeight,
+        ),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 8),
           padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
@@ -646,6 +793,7 @@ class _ScanPrescriptionSheetState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Drag Handle
                 Center(
                   child: Container(
                     width: 40,
@@ -657,6 +805,8 @@ class _ScanPrescriptionSheetState
                   ),
                 ),
                 const SizedBox(height: 14),
+
+                // Header
                 Row(
                   children: [
                     Expanded(
@@ -664,7 +814,7 @@ class _ScanPrescriptionSheetState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Scan & Parse Prescription',
+                            'AI Prescription Parser',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
@@ -672,7 +822,7 @@ class _ScanPrescriptionSheetState
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'AI OCR extracts dosages and syncs daily reminders.',
+                            'Review OCR-verified scan, safety check, and medication checklist.',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -691,6 +841,8 @@ class _ScanPrescriptionSheetState
                   ],
                 ),
                 const SizedBox(height: 10),
+
+                // Patient Context Pills
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
@@ -701,15 +853,15 @@ class _ScanPrescriptionSheetState
                       variant: PillVariant.mint,
                     ),
                     StatusPill(
-                      label: 'Allergy Check: ${profile.allergies}',
+                      label: 'Allergies: ${profile.allergies}',
                       icon: Icons.verified_user_outlined,
                       variant: PillVariant.success,
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-                // Source Format Toggle
+                // Source Format Switch
                 Row(
                   children: [
                     Expanded(
@@ -719,6 +871,11 @@ class _ScanPrescriptionSheetState
                         onSelected: (_) => setState(() => _fileType = 'Image'),
                         selectedColor: AppColors.softMint,
                         backgroundColor: AppColors.scaffoldBg,
+                        side: BorderSide(
+                          color: _fileType == 'Image'
+                              ? AppColors.primaryTeal
+                              : AppColors.borderLight,
+                        ),
                         labelStyle: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -736,6 +893,11 @@ class _ScanPrescriptionSheetState
                         onSelected: (_) => setState(() => _fileType = 'PDF'),
                         selectedColor: AppColors.softMint,
                         backgroundColor: AppColors.scaffoldBg,
+                        side: BorderSide(
+                          color: _fileType == 'PDF'
+                              ? AppColors.primaryTeal
+                              : AppColors.borderLight,
+                        ),
                         labelStyle: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -749,63 +911,107 @@ class _ScanPrescriptionSheetState
                 ),
                 const SizedBox(height: 14),
 
-                Text(
-                  'Prescription Title',
-                  style: Theme.of(context).textTheme.labelMedium,
+                // Scanned Prescription Preview Card with OCR Verified Badge
+                _ScannedRxPreviewCard(
+                  fileType: _fileType,
+                  clinicName: _clinicController.text.trim().isEmpty
+                      ? 'Cedars Heart Center'
+                      : _clinicController.text.trim(),
+                  doctorName: _doctorController.text.trim().isEmpty
+                      ? 'Dr. Sarah Jenkins'
+                      : _doctorController.text.trim(),
+                  patientLabel: '${profile.name} (${profile.memberId})',
+                  entries: _entries,
                 ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(
-                    hintText: 'e.g., Cardiology Follow-Up Rx',
-                  ),
-                ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
 
+                // Dynamic Drug-Vital Cross-Check Alert Card
+                _DrugVitalCrossCheckAlert(
+                  isWarning: showHrWarning,
+                  heartRateBpm: vitals.heartRateBpm,
+                  hrStatus: vitals.hrStatus,
+                  spo2Percent: vitals.spo2Percent,
+                  allergies: profile.allergies,
+                ),
+                const SizedBox(height: 16),
+
+                // Parsed Medication Checklist Header
                 Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Prescribing Doctor',
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: _doctorController,
-                            decoration: const InputDecoration(
-                              hintText: 'Dr. Name',
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        'Parsed Medications ($selectedCount selected)',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Clinic / Hospital',
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: _clinicController,
-                            decoration: const InputDecoration(
-                              hintText: 'Clinic Name',
-                            ),
-                          ),
-                        ],
+                    TextButton.icon(
+                      onPressed: _addMedicationEntry,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primaryTeal,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text(
+                        'Add Med',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 6),
 
-                // Extracted Medication Block
+                // Editable Medication Checklist Items
+                if (_entries.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.scaffoldBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: const Text(
+                      'No medications listed. Tap "+ Add Med" to enter one manually.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  ..._entries.map(
+                        (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _EditableMedicationCard(
+                        entry: entry,
+                        timeSlots: _timeSlots,
+                        onChanged: () => setState(() {}),
+                        onToggleSelect: (val) =>
+                            setState(() => entry.isSelected = val),
+                        onToggleEdit: () =>
+                            setState(() => entry.isEditing = !entry.isEditing),
+                        onTogglePostDose: (val) =>
+                            setState(() => entry.triggersPostDoseCheck = val),
+                        onTimeChanged: (val) {
+                          if (val != null) {
+                            setState(() => entry.scheduledTime = val);
+                          }
+                        },
+                        onDelete: () => _removeMedicationEntry(entry),
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(height: 8),
+
+                // Prescription Metadata Block
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -816,81 +1022,44 @@ class _ScanPrescriptionSheetState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
-                        children: [
-                          Icon(
-                            Icons.auto_awesome_rounded,
-                            size: 16,
-                            color: AppColors.primaryTeal,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'AI Extracted Medication & Dose Timing',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primaryTeal,
-                            ),
-                          ),
-                        ],
+                      const Text(
+                        'Document Details',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _titleController,
+                        decoration: const InputDecoration(
+                          labelText: 'Prescription Title',
+                          isDense: true,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
-                            flex: 3,
                             child: TextField(
-                              controller: _medNameController,
+                              controller: _doctorController,
+                              onChanged: (_) => setState(() {}),
                               decoration: const InputDecoration(
-                                labelText: 'Medicine',
+                                labelText: 'Doctor',
+                                isDense: true,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            flex: 2,
                             child: TextField(
-                              controller: _dosageController,
+                              controller: _clinicController,
+                              onChanged: (_) => setState(() {}),
                               decoration: const InputDecoration(
-                                labelText: 'Dosage',
+                                labelText: 'Clinic / Hospital',
+                                isDense: true,
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: TextField(
-                              controller: _instructionController,
-                              decoration: const InputDecoration(
-                                labelText: 'Instruction',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 2,
-                            child: DropdownButtonFormField<String>(
-                              value: _scheduledTime,
-                              items: _timeSlots
-                                  .map(
-                                    (t) => DropdownMenuItem(
-                                  value: t,
-                                  child: Text(
-                                    t,
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ),
-                              )
-                                  .toList(),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() => _scheduledTime = val);
-                                }
-                              },
                             ),
                           ),
                         ],
@@ -898,36 +1067,564 @@ class _ScanPrescriptionSheetState
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
 
-                // Closed-Loop IoT Check Toggle
-                CheckboxListTile(
-                  value: _enablePostDoseCheck,
-                  activeColor: AppColors.primaryTeal,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(
-                    'Link 60-min post-dose ESP32 vital check',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  onChanged: (val) =>
-                      setState(() => _enablePostDoseCheck = val ?? true),
-                ),
-                const SizedBox(height: 10),
-
+                // Auto-Schedule CTA
                 LifelongButton(
-                  label: 'Save to Vault & Sync Reminders',
-                  trailingIcon: Icons.check_circle_outline_rounded,
-                  onPressed: _saveExtractedPrescription,
+                  label: selectedCount > 0
+                      ? 'Auto-Schedule Reminders ($selectedCount)'
+                      : 'Auto-Schedule Reminders',
+                  trailingIcon: Icons.alarm_add_rounded,
+                  onPressed: _autoScheduleReminders,
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ScannedRxPreviewCard extends StatelessWidget {
+  final String fileType;
+  final String clinicName;
+  final String doctorName;
+  final String patientLabel;
+  final List<_EditableMedEntry> entries;
+
+  const _ScannedRxPreviewCard({
+    required this.fileType,
+    required this.clinicName,
+    required this.doctorName,
+    required this.patientLabel,
+    required this.entries,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleLines = entries.take(4).toList();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.scaffoldBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.mintBorder, width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top Scanner Status Strip
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    fileType == 'PDF'
+                        ? Icons.picture_as_pdf_outlined
+                        : Icons.document_scanner_outlined,
+                    size: 16,
+                    color: AppColors.primaryTeal,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    fileType == 'PDF'
+                        ? 'Digital PDF • Vector Parse'
+                        : 'Scanned Rx • 300 DPI OCR',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const StatusPill(
+                label: 'OCR Verified',
+                icon: Icons.verified_rounded,
+                variant: PillVariant.success,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Inner Document Sheet Mock Preview
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.cardSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryTeal,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Rx',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            clinicName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '$doctorName • Patient: $patientLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Divider(height: 1, color: AppColors.borderLight),
+                ),
+
+                // OCR Highlighted Extraction Boxes
+                ...visibleLines.map((entry) {
+                  final label = entry.name.isEmpty
+                      ? 'Pending medication name...'
+                      : '${entry.name}${entry.dosage.isNotEmpty ? ' ${entry.dosage}' : ''}';
+                  final isHighlighted = entry.isSelected && entry.name.isNotEmpty;
+
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isHighlighted
+                          ? AppColors.softMint.withValues(alpha: 0.72)
+                          : AppColors.subtleSurface,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isHighlighted
+                            ? AppColors.primaryTeal.withValues(alpha: 0.45)
+                            : AppColors.borderLight,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isHighlighted
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 13,
+                          color: isHighlighted
+                              ? AppColors.primaryTeal
+                              : AppColors.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isHighlighted
+                                  ? AppColors.textPrimary
+                                  : AppColors.textMuted,
+                              decoration: entry.isSelected
+                                  ? null
+                                  : TextDecoration.lineThrough,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          entry.scheduledTime,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                if (entries.length > 4)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '+ ${entries.length - 4} more detected line items',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DrugVitalCrossCheckAlert extends StatelessWidget {
+  final bool isWarning;
+  final int heartRateBpm;
+  final String hrStatus;
+  final int spo2Percent;
+  final String allergies;
+
+  const _DrugVitalCrossCheckAlert({
+    required this.isWarning,
+    required this.heartRateBpm,
+    required this.hrStatus,
+    required this.spo2Percent,
+    required this.allergies,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isBradycardia = heartRateBpm < 55;
+    final bgColor = isWarning
+        ? AppColors.warningBg
+        : AppColors.softMint.withValues(alpha: 0.72);
+    final borderColor = isWarning
+        ? AppColors.warningAmber.withValues(alpha: 0.45)
+        : AppColors.mintBorder;
+    final accentColor =
+    isWarning ? AppColors.warningAmber : AppColors.successGreen;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isWarning
+                ? Icons.warning_amber_rounded
+                : Icons.verified_user_outlined,
+            size: 20,
+            color: accentColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isWarning
+                      ? 'Drug-Vital Cross-Check Alert'
+                      : 'Safety Cross-Check Passed',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  isWarning
+                      ? isBradycardia
+                      ? 'Beta-blocker lowers heart rate. Current resting HR is $heartRateBpm bpm (Low). Hold dose and notify your physician before taking.'
+                      : 'Metoprolol lowers heart rate. Current resting HR is $heartRateBpm bpm ($hrStatus). Precaution: hold dose if resting HR drops below 55 bpm.'
+                      : 'Zero conflicts found against documented allergies ($allergies) and live ESP32 vitals ($heartRateBpm bpm • SpO₂ $spo2Percent%).',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditableMedicationCard extends StatelessWidget {
+  final _EditableMedEntry entry;
+  final List<String> timeSlots;
+  final VoidCallback onChanged;
+  final ValueChanged<bool> onToggleSelect;
+  final VoidCallback onToggleEdit;
+  final ValueChanged<bool> onTogglePostDose;
+  final ValueChanged<String?> onTimeChanged;
+  final VoidCallback onDelete;
+
+  const _EditableMedicationCard({
+    required this.entry,
+    required this.timeSlots,
+    required this.onChanged,
+    required this.onToggleSelect,
+    required this.onToggleEdit,
+    required this.onTogglePostDose,
+    required this.onTimeChanged,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final displayTitle = entry.name.isEmpty
+        ? 'Untitled Medication'
+        : '${entry.name}${entry.dosage.isNotEmpty ? ' ${entry.dosage}' : ''}';
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: entry.isSelected
+            ? AppColors.cardSurface
+            : AppColors.subtleSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: entry.isEditing
+              ? AppColors.primaryTeal
+              : (entry.isSelected
+              ? AppColors.mintBorder
+              : AppColors.borderLight),
+          width: entry.isEditing ? 1.4 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: Checkbox(
+                  value: entry.isSelected,
+                  activeColor: AppColors.primaryTeal,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  onChanged: (val) => onToggleSelect(val ?? false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayTitle,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: entry.isSelected
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${entry.instruction.isEmpty ? 'Take as prescribed' : entry.instruction} • ${entry.scheduledTime}${entry.duration.isNotEmpty ? ' • ${entry.duration}' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    if (entry.triggersPostDoseCheck) ...[
+                      const SizedBox(height: 6),
+                      const StatusPill(
+                        label: '60-min Post-Dose IoT Check',
+                        icon: Icons.monitor_heart_outlined,
+                        variant: PillVariant.mint,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: entry.isEditing ? 'Done editing' : 'Edit medication',
+                visualDensity: VisualDensity.compact,
+                onPressed: onToggleEdit,
+                icon: Icon(
+                  entry.isEditing
+                      ? Icons.check_rounded
+                      : Icons.edit_outlined,
+                  size: 18,
+                  color: AppColors.primaryTeal,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove medication',
+                visualDensity: VisualDensity.compact,
+                onPressed: onDelete,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+
+          // Expandable Inline Editor
+          if (entry.isEditing) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: AppColors.borderLight),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: entry.nameController,
+                    onChanged: (_) => onChanged(),
+                    decoration: const InputDecoration(
+                      labelText: 'Medicine Name',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: entry.dosageController,
+                    onChanged: (_) => onChanged(),
+                    decoration: const InputDecoration(
+                      labelText: 'Dosage',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: entry.instructionController,
+                    onChanged: (_) => onChanged(),
+                    decoration: const InputDecoration(
+                      labelText: 'Frequency / Notes',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: entry.durationController,
+                    onChanged: (_) => onChanged(),
+                    decoration: const InputDecoration(
+                      labelText: 'Duration',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: timeSlots.contains(entry.scheduledTime)
+                        ? entry.scheduledTime
+                        : timeSlots.first,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Scheduled Time',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                    ),
+                    items: timeSlots
+                        .map(
+                          (slot) => DropdownMenuItem<String>(
+                        value: slot,
+                        child: Text(
+                          slot,
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: onTimeChanged,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            CheckboxListTile(
+              value: entry.triggersPostDoseCheck,
+              activeColor: AppColors.primaryTeal,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text(
+                'Trigger 60-min post-dose ESP32 vital check',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              onChanged: (val) => onTogglePostDose(val ?? false),
+            ),
+          ],
+        ],
       ),
     );
   }

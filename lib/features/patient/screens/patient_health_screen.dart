@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../models/patient_models.dart';
 import '../../../providers/patient_provider.dart';
 import '../../../shared/widgets/lifelong_button.dart';
 import '../../../shared/widgets/lifelong_card.dart';
@@ -250,10 +251,35 @@ class _AiHealthAssistantViewState
     final messages = _getMessagesFor(dashboard);
     final lower = prompt.toLowerCase();
 
+    final matchedDoc = prescriptions.cast<PrescriptionDoc?>().firstWhere(
+          (doc) => doc != null && lower.contains(doc.title.toLowerCase()),
+      orElse: () => null,
+    );
+
     late final String reply;
     late final List<String> citations;
 
-    if (lower.contains('sbar') || lower.contains('visit')) {
+    if (matchedDoc != null &&
+        (lower.contains('summarize') ||
+            lower.contains('explain') ||
+            lower.contains('document') ||
+            lower.contains('record'))) {
+      final meds = matchedDoc.parsedMedications.isEmpty
+          ? 'No extracted medications listed.'
+          : matchedDoc.parsedMedications.join(', ');
+      final alertLine = matchedDoc.vitalCrossCheckAlert != null
+          ? '\n• Safety Note: ${matchedDoc.vitalCrossCheckAlert}'
+          : '';
+      reply =
+      'Document Summary — ${matchedDoc.title} (${matchedDoc.issueDate}):\n'
+          '• Issued by: ${matchedDoc.doctorName} at ${matchedDoc.clinicName}\n'
+          '• Notes: ${matchedDoc.notes}\n'
+          '• Medications: $meds$alertLine';
+      citations = [
+        '${matchedDoc.title} (${matchedDoc.fileType})',
+        matchedDoc.doctorName,
+      ];
+    } else if (lower.contains('sbar') || lower.contains('visit')) {
       final medList = reminders.isEmpty
           ? 'No active medications'
           : reminders.map((m) => '${m.medicineName} ${m.dosage}').join(', ');
@@ -318,6 +344,7 @@ class _AiHealthAssistantViewState
     final dashboard = ref.watch(patientDashboardProvider);
     final profile = dashboard.activeProfile;
     final vitals = dashboard.activeVitals;
+    final prescriptions = dashboard.activePrescriptions;
     final messages = _getMessagesFor(dashboard);
 
     return LayoutBuilder(
@@ -455,7 +482,8 @@ class _AiHealthAssistantViewState
                         color: AppColors.primaryTeal,
                       ),
                     ),
-                    backgroundColor: AppColors.softMint.withValues(alpha: 0.7),
+                    backgroundColor:
+                    AppColors.softMint.withValues(alpha: 0.7),
                     side: const BorderSide(color: AppColors.mintBorder),
                     onPressed: () => _sendPrompt(q),
                   ),
@@ -528,7 +556,7 @@ class _AiHealthAssistantViewState
                 icon: Icons.description_outlined,
                 title: 'Prescription Vault',
                 subtitle:
-                '${dashboard.activePrescriptions.length} records • ${dashboard.activeReminders.length} daily doses',
+                '${prescriptions.length} records • ${dashboard.activeReminders.length} daily doses',
                 actionLabel: 'Open Vault',
                 onTap: widget.onSwitchToRx,
               ),
@@ -553,13 +581,31 @@ class _AiHealthAssistantViewState
           ),
         );
 
+        final documentsCard = _HealthContextDocumentsCard(
+          profileName: profile.name,
+          documents: prescriptions,
+          onViewAllTap: widget.onSwitchToRx,
+          onAskAiTap: (doc) {
+            _sendPrompt('Summarize "${doc.title}" by ${doc.doctorName}');
+          },
+        );
+
         if (isWide) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(flex: 13, child: chatCard),
               const SizedBox(width: 18),
-              Expanded(flex: 8, child: contextPanel),
+              Expanded(
+                flex: 8,
+                child: Column(
+                  children: [
+                    contextPanel,
+                    const SizedBox(height: 16),
+                    documentsCard,
+                  ],
+                ),
+              ),
             ],
           );
         }
@@ -569,6 +615,8 @@ class _AiHealthAssistantViewState
             chatCard,
             const SizedBox(height: 14),
             contextPanel,
+            const SizedBox(height: 14),
+            documentsCard,
           ],
         );
       },
@@ -635,6 +683,402 @@ class _ContextSourceRow extends StatelessWidget {
             onPressed: onTap,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HealthContextDocumentsCard extends StatelessWidget {
+  final String profileName;
+  final List<PrescriptionDoc> documents;
+  final VoidCallback onViewAllTap;
+  final ValueChanged<PrescriptionDoc> onAskAiTap;
+
+  const _HealthContextDocumentsCard({
+    required this.profileName,
+    required this.documents,
+    required this.onViewAllTap,
+    required this.onAskAiTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LifelongCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.folder_outlined,
+                size: 18,
+                color: AppColors.primaryTeal,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Documents',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: onViewAllTap,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primaryTeal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text(
+                  'View All',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Tap a saved record for $profileName to preview or ask AI.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (documents.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.scaffoldBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Text(
+                'No saved prescriptions or reports for $profileName yet.',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            )
+          else
+            ...documents.map(
+                  (doc) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  onTap: () => _showDocumentPreviewSheet(
+                    context: context,
+                    doc: doc,
+                    onOpenVault: onViewAllTap,
+                    onAskAi: () => onAskAiTap(doc),
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.scaffoldBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.softMint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            doc.fileType == 'PDF'
+                                ? Icons.picture_as_pdf_outlined
+                                : Icons.image_outlined,
+                            size: 18,
+                            color: AppColors.primaryTeal,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                doc.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${doc.doctorName} • ${doc.issueDate}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        StatusPill(
+                          label: doc.fileType,
+                          variant: PillVariant.neutral,
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.textMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _showDocumentPreviewSheet({
+  required BuildContext context,
+  required PrescriptionDoc doc,
+  required VoidCallback onOpenVault,
+  required VoidCallback onAskAi,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => _DocumentPreviewSheet(
+      doc: doc,
+      onOpenVault: onOpenVault,
+      onAskAi: onAskAi,
+    ),
+  );
+}
+
+class _DocumentPreviewSheet extends StatelessWidget {
+  final PrescriptionDoc doc;
+  final VoidCallback onOpenVault;
+  final VoidCallback onAskAi;
+
+  const _DocumentPreviewSheet({
+    required this.doc,
+    required this.onOpenVault,
+    required this.onAskAi,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 540, maxHeight: maxHeight),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          decoration: const BoxDecoration(
+            color: AppColors.cardSurface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderLight,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.softMint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        doc.fileType == 'PDF'
+                            ? Icons.picture_as_pdf_outlined
+                            : Icons.image_outlined,
+                        color: AppColors.primaryTeal,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            doc.title,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontSize: 17),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${doc.doctorName} • ${doc.clinicName}',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryTeal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    StatusPill(
+                      label: doc.fileType,
+                      variant: PillVariant.mint,
+                    ),
+                    StatusPill(
+                      label: doc.issueDate,
+                      variant: PillVariant.neutral,
+                    ),
+                    const StatusPill(
+                      label: 'OCR Verified',
+                      icon: Icons.verified_outlined,
+                      variant: PillVariant.success,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Clinical Notes',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  doc.notes,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+                if (doc.parsedMedications.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Extracted Medications',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: doc.parsedMedications
+                        .map(
+                          (med) => StatusPill(
+                        label: med,
+                        icon: Icons.medication_outlined,
+                        variant: PillVariant.mint,
+                      ),
+                    )
+                        .toList(),
+                  ),
+                ],
+                if (doc.vitalCrossCheckAlert != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.warningAmber.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.health_and_safety_outlined,
+                          size: 17,
+                          color: AppColors.warningAmber,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            doc.vitalCrossCheckAlert!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                LifelongButton(
+                  label: 'Ask AI About This Document',
+                  leadingIcon: Icons.auto_awesome_outlined,
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    onAskAi();
+                  },
+                ),
+                const SizedBox(height: 8),
+                LifelongButton(
+                  label: 'Open in Prescriptions Vault',
+                  variant: LifelongButtonVariant.outlined,
+                  leadingIcon: Icons.document_scanner_outlined,
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    onOpenVault();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -7,6 +7,8 @@ class FamilyMemberProfile {
   final String allergies;
   final String emergencyContact;
   final bool consentActive;
+  final bool medicineRemindersEnabled;
+  final bool postDoseChecksEnabled;
 
   const FamilyMemberProfile({
     required this.id,
@@ -17,9 +19,32 @@ class FamilyMemberProfile {
     required this.allergies,
     required this.emergencyContact,
     this.consentActive = true,
+    this.medicineRemindersEnabled = true,
+    this.postDoseChecksEnabled = true,
   });
 
   String get displayLabel => '$name ($relationship)';
+
+  FamilyMemberProfile copyWith({
+    bool? consentActive,
+    bool? medicineRemindersEnabled,
+    bool? postDoseChecksEnabled,
+  }) {
+    return FamilyMemberProfile(
+      id: id,
+      name: name,
+      relationship: relationship,
+      memberId: memberId,
+      bloodType: bloodType,
+      allergies: allergies,
+      emergencyContact: emergencyContact,
+      consentActive: consentActive ?? this.consentActive,
+      medicineRemindersEnabled:
+      medicineRemindersEnabled ?? this.medicineRemindersEnabled,
+      postDoseChecksEnabled:
+      postDoseChecksEnabled ?? this.postDoseChecksEnabled,
+    );
+  }
 }
 
 class IoTVitalsSnapshot {

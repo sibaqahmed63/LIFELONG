@@ -272,6 +272,22 @@ class PatientDashboardNotifier extends Notifier<PatientDashboardState> {
     );
   }
 
+  void updateNotificationPreferences({
+    required String profileId,
+    bool? medicineRemindersEnabled,
+    bool? postDoseChecksEnabled,
+  }) {
+    final updatedProfiles = state.familyProfiles.map((member) {
+      if (member.id != profileId) return member;
+      return member.copyWith(
+        medicineRemindersEnabled: medicineRemindersEnabled,
+        postDoseChecksEnabled: postDoseChecksEnabled,
+      );
+    }).toList();
+
+    state = state.copyWith(familyProfiles: updatedProfiles);
+  }
+
   void toggleMedicineTaken(String reminderId) {
     final updated = state.reminders.map((item) {
       if (item.id != reminderId) return item;

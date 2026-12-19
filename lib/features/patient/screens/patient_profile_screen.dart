@@ -55,6 +55,24 @@ class PatientProfileScreen extends ConsumerWidget {
                   .cancelAppointment(id),
             );
 
+            final careNotificationsCard = _CareNotificationsCard(
+              profileName: activeProfile.name,
+              medicineRemindersEnabled: activeProfile.medicineRemindersEnabled,
+              postDoseChecksEnabled: activeProfile.postDoseChecksEnabled,
+              onMedicineRemindersChanged: (val) => ref
+                  .read(patientDashboardProvider.notifier)
+                  .updateNotificationPreferences(
+                profileId: activeProfile.id,
+                medicineRemindersEnabled: val,
+              ),
+              onPostDoseChecksChanged: (val) => ref
+                  .read(patientDashboardProvider.notifier)
+                  .updateNotificationPreferences(
+                profileId: activeProfile.id,
+                postDoseChecksEnabled: val,
+              ),
+            );
+
             final familyCard = _FamilyMembersCard(
               profiles: dashboard.familyProfiles,
               activeProfileId: activeProfile.id,
@@ -88,6 +106,8 @@ class PatientProfileScreen extends ConsumerWidget {
                             medicalIdCard,
                             const SizedBox(height: 16),
                             appointmentsCard,
+                            const SizedBox(height: 16),
+                            careNotificationsCard,
                           ],
                         ),
                       ),
@@ -118,6 +138,8 @@ class PatientProfileScreen extends ConsumerWidget {
                 familyCard,
                 const SizedBox(height: 14),
                 appointmentsCard,
+                const SizedBox(height: 14),
+                careNotificationsCard,
                 const SizedBox(height: 14),
                 deviceAndAccountCard,
                 const SizedBox(height: 16),
@@ -669,6 +691,132 @@ class _UpcomingAppointmentsCard extends StatelessWidget {
             }),
         ],
       ),
+    );
+  }
+}
+
+class _CareNotificationsCard extends StatelessWidget {
+  final String profileName;
+  final bool medicineRemindersEnabled;
+  final bool postDoseChecksEnabled;
+  final ValueChanged<bool> onMedicineRemindersChanged;
+  final ValueChanged<bool> onPostDoseChecksChanged;
+
+  const _CareNotificationsCard({
+    required this.profileName,
+    required this.medicineRemindersEnabled,
+    required this.postDoseChecksEnabled,
+    required this.onMedicineRemindersChanged,
+    required this.onPostDoseChecksChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LifelongCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Care Notifications',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              StatusPill(
+                label: profileName,
+                variant: PillVariant.mint,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _NotificationToggleRow(
+            icon: Icons.medication_outlined,
+            title: 'Medicine Reminders',
+            subtitle: 'Alert at scheduled dose times for $profileName.',
+            value: medicineRemindersEnabled,
+            onChanged: onMedicineRemindersChanged,
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1, color: AppColors.borderLight),
+          ),
+          _NotificationToggleRow(
+            icon: Icons.monitor_heart_outlined,
+            title: 'Post-Dose Checks',
+            subtitle: 'Prompt ESP32 vital check 60 mins after flagged doses.',
+            value: postDoseChecksEnabled,
+            onChanged: onPostDoseChecksChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationToggleRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _NotificationToggleRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.softMint,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppColors.primaryTeal),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Switch(
+          value: value,
+          activeTrackColor: AppColors.primaryTeal,
+          thumbColor: WidgetStateProperty.resolveWith<Color?>(
+                (states) =>
+            states.contains(WidgetState.selected) ? Colors.white : null,
+          ),
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 }

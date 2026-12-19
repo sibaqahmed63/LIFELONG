@@ -17,6 +17,7 @@ class AuthSession {
   // Doctor-specific fields
   final String specialty;
   final String clinicName;
+  final String medicalCouncil;
   final int experienceYears;
   final bool isVerified;
 
@@ -31,6 +32,7 @@ class AuthSession {
     this.emergencyContact = '',
     this.specialty = 'Cardiology',
     this.clinicName = 'Cedars Heart Center',
+    this.medicalCouncil = 'State Medical Council',
     this.experienceYears = 12,
     this.isVerified = true,
   });
@@ -46,6 +48,7 @@ class AuthSession {
     String? emergencyContact,
     String? specialty,
     String? clinicName,
+    String? medicalCouncil,
     int? experienceYears,
     bool? isVerified,
   }) {
@@ -60,6 +63,7 @@ class AuthSession {
       emergencyContact: emergencyContact ?? this.emergencyContact,
       specialty: specialty ?? this.specialty,
       clinicName: clinicName ?? this.clinicName,
+      medicalCouncil: medicalCouncil ?? this.medicalCouncil,
       experienceYears: experienceYears ?? this.experienceYears,
       isVerified: isVerified ?? this.isVerified,
     );
@@ -73,6 +77,8 @@ class AuthNotifier extends Notifier<AuthSession> {
   void login({
     required String email,
     required UserRole role,
+    String? registrationNumber,
+    String? medicalCouncil,
   }) {
     final normalizedEmail = email.trim().isEmpty
         ? (role == UserRole.patient
@@ -92,14 +98,24 @@ class AuthNotifier extends Notifier<AuthSession> {
         emergencyContact: 'Jordan Lin (+91 98765 43210)',
       );
     } else {
+      final normalizedRegId =
+      (registrationNumber == null || registrationNumber.trim().isEmpty)
+          ? 'NMC-49201'
+          : registrationNumber.trim().toUpperCase();
+      final normalizedCouncil =
+      (medicalCouncil == null || medicalCouncil.trim().isEmpty)
+          ? 'State Medical Council'
+          : medicalCouncil.trim();
+
       state = AuthSession(
         isAuthenticated: true,
         role: UserRole.doctor,
         fullName: 'Dr. Sarah Jenkins',
         email: normalizedEmail,
-        memberId: 'NMC-49201',
+        memberId: normalizedRegId,
         specialty: 'Cardiology',
         clinicName: 'Cedars Heart Center',
+        medicalCouncil: normalizedCouncil,
         experienceYears: 12,
         isVerified: true,
       );
@@ -135,6 +151,7 @@ class AuthNotifier extends Notifier<AuthSession> {
     required String specialty,
     required String clinicName,
     required int experienceYears,
+    String medicalCouncil = 'State Medical Council',
   }) {
     state = AuthSession(
       isAuthenticated: true,
@@ -143,9 +160,12 @@ class AuthNotifier extends Notifier<AuthSession> {
           ? fullName.trim()
           : 'Dr. ${fullName.trim()}',
       email: email.trim(),
-      memberId: registrationNumber.trim(),
+      memberId: registrationNumber.trim().toUpperCase(),
       specialty: specialty,
       clinicName: clinicName.trim(),
+      medicalCouncil: medicalCouncil.trim().isEmpty
+          ? 'State Medical Council'
+          : medicalCouncil.trim(),
       experienceYears: experienceYears,
       isVerified: true,
     );
