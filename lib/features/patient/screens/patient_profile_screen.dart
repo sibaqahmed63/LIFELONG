@@ -85,8 +85,6 @@ class PatientProfileScreen extends ConsumerWidget {
             final deviceAndAccountCard = _HardwareAndAccountCard(
               vitals: vitals,
               accountEmail: auth.email,
-              onSwitchToDoctor: () =>
-                  ref.read(authProvider.notifier).switchDemoRole(),
               onSignOut: () => ref.read(authProvider.notifier).logout(),
             );
 
@@ -824,13 +822,11 @@ class _NotificationToggleRow extends StatelessWidget {
 class _HardwareAndAccountCard extends StatelessWidget {
   final IoTVitalsSnapshot vitals;
   final String accountEmail;
-  final VoidCallback onSwitchToDoctor;
   final VoidCallback onSignOut;
 
   const _HardwareAndAccountCard({
     required this.vitals,
     required this.accountEmail,
-    required this.onSwitchToDoctor,
     required this.onSignOut,
   });
 
@@ -893,13 +889,6 @@ class _HardwareAndAccountCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          LifelongButton(
-            label: 'Switch to Doctor Portal (Demo)',
-            variant: LifelongButtonVariant.outlined,
-            leadingIcon: Icons.swap_horiz_rounded,
-            onPressed: onSwitchToDoctor,
-          ),
-          const SizedBox(height: 10),
           LifelongButton(
             label: 'Sign Out',
             variant: LifelongButtonVariant.dangerOutlined,
@@ -968,7 +957,9 @@ class _AddFamilyMemberSheetState extends ConsumerState<_AddFamilyMemberSheet> {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter the family member\'s name.')),
+        const SnackBar(
+          content: Text('Please enter the family member\'s name.'),
+        ),
       );
       return;
     }

@@ -171,13 +171,6 @@ class AuthNotifier extends Notifier<AuthSession> {
     );
   }
 
-  /// Instant toggle for live viva / interview demonstrations
-  void switchDemoRole() {
-    final targetRole =
-    state.role == UserRole.patient ? UserRole.doctor : UserRole.patient;
-    login(email: state.email, role: targetRole);
-  }
-
   void logout() {
     state = const AuthSession();
   }

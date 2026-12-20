@@ -210,7 +210,10 @@ class _PrescriptionWriterScreenState
     return null;
   }
 
-  Future<void> _openMedEditor({PrescriptionMedDraft? existing, int? index}) async {
+  Future<void> _openMedEditor({
+    PrescriptionMedDraft? existing,
+    int? index,
+  }) async {
     final result = await showModalBottomSheet<PrescriptionMedDraft>(
       context: context,
       isScrollControlled: true,
@@ -249,7 +252,8 @@ class _PrescriptionWriterScreenState
         _customFollowUpDate ?? now.add(Duration(days: _followUpWeeks * 7));
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial.isBefore(now) ? now.add(const Duration(days: 1)) : initial,
+      initialDate:
+      initial.isBefore(now) ? now.add(const Duration(days: 1)) : initial,
       firstDate: now.add(const Duration(days: 1)),
       lastDate: now.add(const Duration(days: 365)),
     );
@@ -264,6 +268,84 @@ class _PrescriptionWriterScreenState
         backgroundColor: const Color(0xFFB91C1C),
         content: Text(message),
       ),
+    );
+  }
+
+  void _showMobilePreviewSheet({
+    required PatientCaseRecord record,
+    required DoctorPracticeSettings settings,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.9;
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              decoration: const BoxDecoration(
+                color: AppColors.scaffoldBg,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.borderLight,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Prescription Preview',
+                            style: Theme.of(sheetContext)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontSize: 17),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    _PrescriptionLivePreviewCard(
+                      record: record,
+                      settings: settings,
+                      meds: _meds,
+                      recoveryInstructions: _recoveryController.text.trim(),
+                      followUpLabel: _computedFollowUpLabel,
+                      onIssue: () {
+                        Navigator.of(sheetContext).pop();
+                        _issuePrescription(record);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -524,7 +606,8 @@ class _PrescriptionWriterScreenState
             ...List.generate(_meds.length, (index) {
               final med = _meds[index];
               return Padding(
-                padding: EdgeInsets.only(bottom: index < _meds.length - 1 ? 10 : 0),
+                padding:
+                EdgeInsets.only(bottom: index < _meds.length - 1 ? 10 : 0),
                 child: _EditableMedTile(
                   index: index,
                   med: med,
@@ -893,10 +976,30 @@ class _PrescriptionWriterScreenState
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            child: LifelongButton(
-              label: 'Issue & Push to Patient App',
-              leadingIcon: Icons.send_rounded,
-              onPressed: () => _issuePrescription(record),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: LifelongButton(
+                    label: 'Preview Rx',
+                    leadingIcon: Icons.preview_outlined,
+                    variant: LifelongButtonVariant.outlined,
+                    onPressed: () => _showMobilePreviewSheet(
+                      record: record,
+                      settings: settings,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 6,
+                  child: LifelongButton(
+                    label: 'Issue & Push',
+                    leadingIcon: Icons.send_rounded,
+                    onPressed: () => _issuePrescription(record),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

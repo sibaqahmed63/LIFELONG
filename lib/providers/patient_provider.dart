@@ -67,10 +67,29 @@ class PatientDashboardState {
 class PatientDashboardNotifier extends Notifier<PatientDashboardState> {
   @override
   PatientDashboardState build() {
-    final auth = ref.watch(authProvider);
-    final selfName = auth.fullName.isNotEmpty ? auth.fullName : 'Gaffh';
-    final selfMemberId =
-    auth.memberId.isNotEmpty ? auth.memberId : 'LL-84920';
+    ref.listen<AuthSession>(
+      authProvider,
+          (_, next) => _syncFromAuthSession(next),
+    );
+
+    final auth = ref.read(authProvider);
+    final isPatientAuth = auth.isAuthenticated && auth.role == UserRole.patient;
+    final selfName = isPatientAuth && auth.fullName.trim().isNotEmpty
+        ? auth.fullName.trim()
+        : 'Gaffh';
+    final selfMemberId = isPatientAuth && auth.memberId.trim().isNotEmpty
+        ? auth.memberId.trim()
+        : 'LL-84920';
+    final selfBloodType = isPatientAuth && auth.bloodType.trim().isNotEmpty
+        ? auth.bloodType.trim()
+        : 'O+';
+    final selfAllergies = isPatientAuth && auth.allergies.trim().isNotEmpty
+        ? auth.allergies.trim()
+        : 'Penicillin';
+    final selfEmergencyContact =
+    isPatientAuth && auth.emergencyContact.trim().isNotEmpty
+        ? auth.emergencyContact.trim()
+        : 'Jordan Lin (+91 98765 43210)';
 
     const selfId = 'profile_self';
     const motherId = 'profile_mother';
@@ -84,11 +103,9 @@ class PatientDashboardNotifier extends Notifier<PatientDashboardState> {
           name: selfName,
           relationship: 'Self',
           memberId: selfMemberId,
-          bloodType: auth.bloodType,
-          allergies: auth.allergies,
-          emergencyContact: auth.emergencyContact.isNotEmpty
-              ? auth.emergencyContact
-              : 'Jordan Lin (+91 98765 43210)',
+          bloodType: selfBloodType,
+          allergies: selfAllergies,
+          emergencyContact: selfEmergencyContact,
           consentActive: true,
         ),
         const FamilyMemberProfile(
@@ -259,6 +276,54 @@ class PatientDashboardNotifier extends Notifier<PatientDashboardState> {
         ),
       ],
     );
+  }
+
+  void _syncFromAuthSession(AuthSession next) {
+    if (!next.isAuthenticated || next.role != UserRole.patient) return;
+
+    final index =
+    state.familyProfiles.indexWhere((p) => p.id == 'profile_self');
+    if (index == -1) return;
+
+    final current = state.familyProfiles[index];
+    final nextName =
+    next.fullName.trim().isNotEmpty ? next.fullName.trim() : current.name;
+    final nextMemberId = next.memberId.trim().isNotEmpty
+        ? next.memberId.trim()
+        : current.memberId;
+    final nextBloodType = next.bloodType.trim().isNotEmpty
+        ? next.bloodType.trim()
+        : current.bloodType;
+    final nextAllergies = next.allergies.trim().isNotEmpty
+        ? next.allergies.trim()
+        : current.allergies;
+    final nextEmergency = next.emergencyContact.trim().isNotEmpty
+        ? next.emergencyContact.trim()
+        : current.emergencyContact;
+
+    if (current.name == nextName &&
+        current.memberId == nextMemberId &&
+        current.bloodType == nextBloodType &&
+        current.allergies == nextAllergies &&
+        current.emergencyContact == nextEmergency) {
+      return;
+    }
+
+    final updatedProfiles = [...state.familyProfiles];
+    updatedProfiles[index] = FamilyMemberProfile(
+      id: current.id,
+      name: nextName,
+      relationship: current.relationship,
+      memberId: nextMemberId,
+      bloodType: nextBloodType,
+      allergies: nextAllergies,
+      emergencyContact: nextEmergency,
+      consentActive: current.consentActive,
+      medicineRemindersEnabled: current.medicineRemindersEnabled,
+      postDoseChecksEnabled: current.postDoseChecksEnabled,
+    );
+
+    state = state.copyWith(familyProfiles: updatedProfiles);
   }
 
   void selectProfile(String profileId) {

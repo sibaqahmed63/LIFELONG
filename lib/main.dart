@@ -54,8 +54,6 @@ class _AuthRoleGateState extends ConsumerState<AuthRoleGate> {
     }
 
     return DoctorShell(
-      onSwitchToPatient: () =>
-          ref.read(authProvider.notifier).switchDemoRole(),
       onLogout: () => ref.read(authProvider.notifier).logout(),
     );
   }
